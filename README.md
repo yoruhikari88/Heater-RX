@@ -1,39 +1,49 @@
+![Heater RX](docs/banner.png)
+
 # Heater RX
 
-An experimental ESP32 monitor for observing parking heater traffic on a bench. It listens to an existing exchange, so a silent bus yields no readings. The display distinguishes missing observations from a measured zero. A CAN identifier alone cannot confirm heater identity or combustion.
+[Русская версия](README.ru.md) · [Signal map](docs/signals.svg) · [Builds](https://github.com/yoruhikari88/Heater-RX/actions/workflows/check.yml)
 
-## Try it without hardware
+Heater RX is an experimental ESP32 bench monitor for Webasto and Eberspächer parking heaters. It shows what a controller or diagnostic tool is already exchanging with the heater. It sends no heater requests, wake-ups, control commands or fault resets.
 
-Run `sh test.sh` from the repository root on Linux with a C++17 compiler. The 41 checks exercise frame parsing, ISO-TP sequencing, timeout handling and rejection of corrupt data. For example, the Evo fixture yields 13.470 V and a raw pump value of 54/200. Breaking the checksum must cause rejection.
+**What has been checked** — The RC116 project passed a GitHub Actions build and 41 host checks. The tests exercise the decoders with fixtures. Physical interfaces, display and heater variants still need bench verification.
 
-## Firmware
+## Choose a profile
 
-Run `pio run` with PlatformIO Core. The target is an ESP32 DevKit with an ST7789 240 × 320 screen. This RC116 derivative uses the built-in Adafruit GFX font and an English interface. Hardware compatibility and the modified firmware build still need verification.
+Select with UP/DOWN and press OK, or send an uppercase command with a newline over USB serial at 115200 baud. BACK ends the session. A dash means no current value. Observations expire after 10 seconds.
 
-Select a profile with UP/DOWN and OK or type a command followed by a newline at 115200 baud. BACK exits the session.
-
-| Command | Interface | Observation |
+| Command | Target and bus | What the screen can show |
 | --- | --- | --- |
-| ACT8 / ACT16 | MCP2515, 125 kbit/s, 8 / 16 MHz crystal | Two extended IDs within 10 seconds, a candidate match only |
-| AIR | TWAI, 500 kbit/s | Airtronic 2/3 controller, status and heartbeat IDs |
-| D2 | TWAI, 500 kbit/s | EasyStart Pro controller IDs and first byte |
-| S3 | TWAI, 500 kbit/s | Selected S3 B2L values from another tester's UDS session |
-| EVO | UART2 RX, 2400 8E1 | One Thermo Top Evo 5 response group |
+| ACT8 / ACT16 | Actros MP2/MP3 · CAN2 125 kbit/s · 8 or 16 MHz MCP2515 crystal | Two extended IDs seen together suggest Air Top 2000 ST. They do not prove identity or combustion. |
+| AIR | Airtronic 2/3 · CAN1 500 kbit/s | Controller IDs 054–057 and markers 2C4 / 625 |
+| D2 | D2 24 V with EasyStart Pro · CAN1 500 kbit/s | First byte of controller frames 054–057 |
+| S3 | Airtronic S3 B2L · CAN1 500 kbit/s | Voltage, pump data, reported flame flag and phase during an external UDS session |
+| EVO | Thermo Top Evo 5 · W-Bus 2400 8E1 | Voltage, circulation pump value and state from one WTT response group |
 
-## Board connections
+A silent bus produces no readings. For S3 and EVO, use an existing diagnostic exchange. The monitor cannot independently verify combustion.
 
-| Peripheral | ESP32 GPIO |
-| --- | --- |
-| ST7789 | SCLK 18, MOSI 23, CS 5, DC 2, RST 4 |
-| Buttons to ground | UP 32, DOWN 33, OK 25, BACK 26 |
-| TWAI | RX 22, TX pin 21 reserved |
-| MCP2515 | Shared SPI, MISO 19, CS 14 |
-| W-Bus receiver | RX 35, GPIO 27 unused |
+## Try a sample without a heater
 
-Use appropriate bus transceivers and 3.3 V compatible logic. Keep vehicle bus voltages off ESP32 pins. The monitor provides no heater control or safety interlock.
+Run `sh test.sh` from the repository root on Linux with a C++17 compiler. The [Evo case](tests_host/rc116_rx_regression.cpp) expects 13.470 V, a pump value of 54/200 and state 0x99. The parser rejects a truncated reply or bad checksum. A successful run ends with `41/41 PASS`.
 
-## Validation and feedback
+## Hardware
 
-For a decoder issue, include the profile, controller variant, bus speed, expected value and a minimal anonymized sample you have permission to share. Remove identifiers and location data. Add a regression case for any new interpretation.
+![Logic connections for the ESP32](docs/signals.svg)
 
-Protocol references for [S3](https://github.com/TrooperDuper/espar-airtronic-esphome/blob/main/docs/uds-diagnostics.md) and [Evo](https://www.mikrocontroller.net/topic/67006?page=2#6923590) are recorded in the decoder. This project is independent of the equipment manufacturers.
+The diagram shows signal order from left to right. CAN1 uses a separate transceiver. CAN2 uses an MCP2515 with its own transceiver. The bidirectional arrow represents local SPI. Use suitable 3.3 V logic interfaces and a W-Bus receiver. Never wire vehicle lines directly to GPIO. Check the actual module pinout, logic levels, supplies and grounding before connecting. This diagram omits power circuitry and bus termination.
+
+## Build and download
+
+1. Open the project root in PlatformIO. Run `pio run -e esp32_st7789_rx35_rc116` to build for ESP32 DevKit.
+2. For a first installation, use PlatformIO Upload from the complete project with the board connected over USB and disconnected from the bus.
+3. For an automated build, open **Actions → ESP32 Build and Tests**, select a successful run with the artifact step and download **Heater-RX-RC116-…** under **Artifacts**. Extract the ZIP. On Linux, run `sha256sum -c SHA256SUMS.txt` inside it. COMMIT.txt identifies the source revision.
+
+**firmware.bin contains the application only.** It omits the bootloader and partition table. Do not write it at offset 0x0.
+
+## Report a decoding issue
+
+Include the selected profile, controller variant, bus speed, expected and displayed readings, and a minimal anonymized sample you can share. Remove identifiers and location data. For a new interpretation, provide a regression case.
+
+[Board pins](include/BoardPins.h) · [Decoder](src/Rc116Rx.cpp) · [S3 reference](https://github.com/TrooperDuper/espar-airtronic-esphome/blob/main/docs/uds-diagnostics.md) · [Evo reference](https://www.mikrocontroller.net/topic/67006?page=2#6923590)
+
+Independent project. Manufacturer names identify the equipment under study.
