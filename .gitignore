@@ -1,0 +1,11 @@
+.pio/
+.vscode/
+.idea/
+*.bin
+*.elf
+*.map
+*.log
+*.tmp
+.env
+.DS_Store
+Thumbs.db
