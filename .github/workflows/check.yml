@@ -1,5 +1,4 @@
 name: ESP32 Build and Tests
-
 on:
   push:
   pull_request:
@@ -11,16 +10,29 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Run regression tests
         run: sh test.sh
-
       - name: Install PlatformIO
         run: pipx install platformio
-
       - name: Build ESP32 firmware
-        run: pio run
+        run: pio run -e esp32_st7789_rx35_rc116
+      - name: Prepare application and checksum
+        run: |
+          mkdir dist
+          cp .pio/build/esp32_st7789_rx35_rc116/firmware.bin dist/firmware.bin
+          cd dist
+          test -s firmware.bin
+          sha256sum firmware.bin > SHA256SUMS.txt
+          echo "$GITHUB_SHA" > COMMIT.txt
+      - name: Archive application
+        uses: actions/upload-artifact@v7
+        with:
+          name: Heater-RX-RC116-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
